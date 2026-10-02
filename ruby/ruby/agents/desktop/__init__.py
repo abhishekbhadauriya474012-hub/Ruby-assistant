@@ -1,0 +1,1 @@
+"""Ruby Desktop Agent Module (Phase 2)"""

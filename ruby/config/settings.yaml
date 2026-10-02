@@ -1,0 +1,120 @@
+# Ruby Personal AI Assistant - Configuration
+
+app:
+  name: "ruby"
+  version: "1.0.0"
+  environment: "development"
+  debug: true
+  host: "0.0.0.0"
+  port: 8000
+
+database:
+  host: "localhost"
+  port: 5432
+  username: "ruby"
+  password: "ruby_dev_password"
+  name: "ruby"
+  pool_size: 10
+  max_overflow: 20
+  pool_timeout: 30
+  echo: false
+
+redis:
+  host: "localhost"
+  port: 6379
+  password: null
+  db: 0
+  max_connections: 50
+  socket_timeout: 5
+  socket_connect_timeout: 5
+
+auth:
+  secret_key: "CHANGE_ME_IN_PRODUCTION_USE_STRONG_RANDOM_KEY"
+  algorithm: "HS256"
+  access_token_expire_minutes: 30
+  refresh_token_expire_days: 7
+  bcrypt_rounds: 12
+
+api:
+  prefix: "/api/v1"
+  cors_origins:
+    - "http://localhost:3000"
+    - "http://localhost:8080"
+    - "tauri://localhost"
+  rate_limit_requests: 100
+  rate_limit_window_seconds: 60
+
+tasks:
+  default_timeout_seconds: 300
+  max_timeout_seconds: 3600
+  default_max_retries: 3
+  max_tool_calls_per_task: 50
+  max_token_budget: 100000
+  max_result_size_bytes: 1048576
+  cleanup_interval_seconds: 60
+
+permissions:
+  default_policy: "deny"
+  require_confirmation_for:
+    - "external_action"
+    - "irreversible_change"
+  action_classes:
+    - "answer_only"
+    - "read_only"
+    - "reversible_local_change"
+    - "external_action"
+    - "prohibited"
+
+capabilities:
+  registry_refresh_interval_seconds: 60
+  health_check_interval_seconds: 30
+
+devices:
+  heartbeat_timeout_seconds: 120
+  cleanup_offline_after_seconds: 3600
+
+memory:
+  max_session_context_items: 50
+  max_durable_memory_items: 1000
+  memory_ttl_days: 90
+  embedding_model: "text-embedding-3-small"
+  similarity_threshold: 0.75
+
+events:
+  max_event_payload_size_bytes: 1048576
+  event_retention_days: 30
+  processing_batch_size: 100
+
+notifications:
+  max_notifications_per_user: 1000
+  default_priority: "normal"
+  channels:
+    - "in_app"
+    - "desktop"
+
+hermes:
+  enabled: false
+  command: "hermes"
+  timeout_seconds: 300
+  max_retries: 0
+
+model:
+  provider: "nemotron"
+  model_id: "nemotron-3-ultra-550b-a55b"
+  api_key: "${MODEL_API_KEY}"
+  base_url: "https://integrate.api.nvidia.com/v1"
+  max_tokens: 4096
+  temperature: 0.7
+  timeout_seconds: 120
+
+logging:
+  level: "INFO"
+  format: "json"
+  output: "stdout"
+  audit_log_file: "logs/audit.log"
+  error_log_file: "logs/error.log"
+
+monitoring:
+  health_check_interval_seconds: 30
+  metrics_enabled: true
+  tracing_enabled: false

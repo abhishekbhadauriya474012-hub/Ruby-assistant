@@ -1,0 +1,36 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: ruby-postgres
+    environment:
+      POSTGRES_USER: ruby
+      POSTGRES_PASSWORD: ruby_dev_password
+      POSTGRES_DB: ruby
+    ports:
+      - "5432:5432"
+    volumes:
+      - ruby_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ruby -d ruby"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: ruby-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - ruby_redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  ruby_postgres_data:
+  ruby_redis_data:

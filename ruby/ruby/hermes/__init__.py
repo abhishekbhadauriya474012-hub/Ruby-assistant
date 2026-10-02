@@ -1,0 +1,43 @@
+"""Ruby Hermes Module"""
+
+from .adapters import (
+    HermesAdapter,
+    MockHermesAdapter,
+    HermesTaskStatus,
+    HermesTaskRequest,
+    HermesTaskResult,
+    HermesTaskProgress,
+    get_hermes_adapter,
+    create_hermes_adapter,
+    close_hermes_adapter,
+    ModelClient,
+    MockModelClient,
+    ModelProvider,
+    ModelMessage,
+    ModelResponse,
+    ModelStreamChunk,
+    ModelFinishReason,
+    ModelConfig,
+    ModelClientFactory,
+)
+
+__all__ = [
+    "HermesAdapter",
+    "MockHermesAdapter",
+    "HermesTaskStatus",
+    "HermesTaskRequest",
+    "HermesTaskResult",
+    "HermesTaskProgress",
+    "get_hermes_adapter",
+    "create_hermes_adapter",
+    "close_hermes_adapter",
+    "ModelClient",
+    "MockModelClient",
+    "ModelProvider",
+    "ModelMessage",
+    "ModelResponse",
+    "ModelStreamChunk",
+    "ModelFinishReason",
+    "ModelConfig",
+    "ModelClientFactory",
+]
