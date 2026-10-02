@@ -19,6 +19,8 @@ from ruby.hermes.adapters.base import (
     HermesTaskProgress,
 )
 
+from ruby.hermes.adapters.tool_parser import parse_tool_calls
+
 logger = structlog.get_logger(__name__)
 
 
@@ -95,8 +97,11 @@ class RealHermesAdapter(HermesAdapter):
             # Build the prompt from task and context
             prompt = self._build_prompt(request)
             
-            # Submit to Hermes via CLI
-            result = await self._execute_hermes(request.task_id, prompt)
+            # Extract tools from capabilities
+            tools = self._extract_tools_from_capabilities(request.capabilities)
+            
+            # Submit to Hermes via CLI with tool calling support
+            result = await self._execute_hermes(request.task_id, prompt, tools)
             
             # Parse result
             task_state.status = HermesTaskStatus(result.get("status", "failed"))
@@ -143,6 +148,131 @@ class RealHermesAdapter(HermesAdapter):
                 error=str(e),
             )
     
+    def _extract_tools_from_capabilities(self, capabilities: Dict[str, Any]) -> List[Dict[str, Any]]:
+        """Extract tool definitions from capabilities."""
+        tools = []
+        if capabilities:
+            for cap in capabilities.get("available", []):
+                cap_name = cap.get("name")
+                if cap_name and "tools" in cap:
+                    for tool in cap["tools"]:
+                        tool_def = {
+                            "type": "function",
+                            "function": {
+                                "name": tool.get("name"),
+                                "description": tool.get("description", ""),
+                                "parameters": tool.get("input_schema", {"type": "object", "properties": {}})
+                            }
+                        }
+                        tools.append(tool_def)
+        return tools
+    
+    async def _handle_tool_calls(self, task_id: uuid.UUID, tool_calls_data: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        """Handle tool calls by executing them through the ToolExecutionService."""
+        from ruby.app.tools.executor import ToolCallExecutor
+        from ruby.app.tools.service import ToolService
+        from ruby.app.capabilities.service import CapabilityService
+        from ruby.app.permissions.service import PermissionService
+        from ruby.app.tasks.service import TaskService
+        
+        # Create a temporary session for tool execution
+        from ruby.database.connection import get_database_manager
+        db_manager = get_database_manager()
+        
+        results = []
+        
+        async with db_manager.session() as session:
+            tool_service = ToolService(session)
+            capability_service = CapabilityService(session)
+            permission_service = PermissionService(session)
+            task_service = TaskService(session)
+            
+            executor = ToolCallExecutor(session)
+            
+            for tc in tool_calls_data:
+                tool_call_id = tc.get("id", "")
+                tool_name = tc.get("name", "")
+                arguments = tc.get("arguments", {})
+                
+                if not tool_call_id or not tool_name:
+                    results.append({
+                        "tool_call_id": tool_call_id,
+                        "name": tool_name,
+                        "error": "Missing tool_call_id or tool_name",
+                        "success": False,
+                    })
+                    continue
+                
+                # Get the tool by name
+                try:
+                    tool = await tool_service.get_tool_by_name(tool_name)
+                except Exception:
+                    results.append({
+                        "tool_call_id": tool_call_id,
+                        "name": tool_name,
+                        "error": f"Tool not found: {tool_name}",
+                        "success": False,
+                    })
+                    continue
+                
+                # Get the task to get user_id and task_id
+                # We need to get the task from the database
+                # For now, we'll create a mock execution request
+                # In a real scenario, we'd get the task from the database
+                # For now, we'll execute the tool directly
+                
+                # Execute the tool
+                try:
+                    # Create an execution request
+                    from ruby.app.tools.models import ToolExecutionRequest
+                    request = ToolExecutionRequest(
+                        tool_id=tool.id,
+                        input_args=arguments,
+                        idempotency_key=None,
+                        confirmation_provided=False,
+                    )
+                    
+                    # We need a task_id and user_id - get from the task
+                    from ruby.database.models import Task
+                    from sqlalchemy import select
+                    result = await session.execute(select(Task).where(Task.id == task_id))
+                    task = result.scalar_one_or_none()
+                    
+                    if not task:
+                        results.append({
+                            "tool_call_id": tool_call_id,
+                            "name": tool_name,
+                            "error": "Task not found",
+                            "success": False,
+                        })
+                        continue
+                    
+                    execution_service = ToolExecutionService(session)
+                    result = await execution_service.execute_tool(
+                        task_id=task.id,
+                        user_id=task.user_id,
+                        request=request
+                    )
+                    
+                    results.append({
+                        "tool_call_id": tool_call_id,
+                        "name": tool_name,
+                        "result": result.result,
+                        "error": result.error,
+                        "success": result.success,
+                        "invocation_id": result.invocation_id,
+                        "duration_ms": result.duration_ms,
+                    })
+                except Exception as e:
+                    results.append({
+                        "tool_call_id": tool_call_id,
+                        "name": tool_name,
+                        "error": str(e),
+                        "success": False,
+                    })
+            
+        return results
+    
     def _build_prompt(self, request: HermesTaskRequest) -> str:
         """Build the prompt for Hermes from task and context."""
         parts = []
@@ -165,6 +295,29 @@ class RealHermesAdapter(HermesAdapter):
             if cap_names:
                 parts.append(f"\nAvailable capabilities: {', '.join(cap_names)}")
         
+        # Available tools with schemas
+        if request.capabilities:
+            tools = []
+            for cap in request.capabilities.get("available", []):
+                cap_name = cap.get("name")
+                if cap_name:
+                    # Add tool information if available
+                    if "tools" in cap:
+                        for tool in cap["tools"]:
+                            tool_def = {
+                                "type": "function",
+                                "function": {
+                                    "name": tool.get("name"),
+                                    "description": tool.get("description", ""),
+                                    "parameters": tool.get("input_schema", {"type": "object", "properties": {}})
+                                }
+                            }
+                            tools.append(tool_def)
+            if tools:
+                parts.append(f"\nAvailable tools: {json.dumps(tools, indent=2)}")
+                parts.append("\nTo use a tool, respond with a tool call in the following format:")
+                parts.append('{"tool_calls": [{"id": "call_1", "type": "function", "function": {"name": "tool_name", "arguments": {"arg1": "value1"}}}]}')
+        
         # Permissions
         if request.permissions:
             parts.append(f"\nPermissions: {json.dumps(request.permissions, indent=2)}")
@@ -175,8 +328,8 @@ class RealHermesAdapter(HermesAdapter):
         
         return "\n".join(parts)
     
-    async def _execute_hermes(self, task_id: uuid.UUID, prompt: str) -> Dict[str, Any]:
-        """Execute Hermes via CLI subprocess and parse JSONL output."""
+    async def _execute_hermes(self, task_id: uuid.UUID, prompt: str, tools: Optional[List[Dict[str, Any]]] = None) -> Dict[str, Any]:
+        """Execute Hermes via CLI subprocess and parse JSONL output with tool calling support."""
         cmd = [
             self.command,
             "chat",
@@ -247,6 +400,25 @@ class RealHermesAdapter(HermesAdapter):
                             session_id = event.get("session_id")
                             tokens = event.get("tokens", {})
                             tokens_used = tokens.get("total", 0)
+                            
+                        elif event_type == "tool_calls":
+                            # Handle tool calls from the model
+                            tool_calls_data = event.get("tool_calls", [])
+                            if tool_calls_data:
+                                # Parse and execute tool calls
+                                tool_results = await self._handle_tool_calls(task_id, tool_calls_data)
+                                # For Phase 4.1, we return the tool results as part of the completion
+                                # In a multi-turn scenario (Phase 4.2), we'd feed results back to the model
+                                return {
+                                    "status": "completed",
+                                    "result": {
+                                        "output": accumulated_text or "Task completed successfully",
+                                        "session_id": session_id,
+                                        "tool_results": tool_results
+                                    },
+                                    "tokens_used": tokens_used,
+                                    "tool_calls": len(tool_calls_data),
+                                }
                             
                         elif event_type == "system":
                             # System events (init, etc.)
