@@ -347,7 +347,9 @@ class ToolExecutionService:
             await self._record_invocation_failure(
                 task_id, user_id, tool.id, capability.id,
                 request.input_args, request.idempotency_key,
-                "validation_error", str(e), e.field_errors
+                "validation_error", str(e),
+                task.current_turn + 1,
+                e.field_errors
             )
             return ToolExecutionResponse(
                 success=False,
@@ -366,7 +368,8 @@ class ToolExecutionService:
             await self._record_invocation_failure(
                 task_id, user_id, tool.id, capability.id,
                 validated_input, request.idempotency_key,
-                "permission_denied", perm_decision.reason
+                "permission_denied", perm_decision.reason,
+                task.current_turn + 1
             )
             return ToolExecutionResponse(
                 success=False,
@@ -381,7 +384,8 @@ class ToolExecutionService:
                 await self._record_invocation_failure(
                     task_id, user_id, tool.id, capability.id,
                     validated_input, request.idempotency_key,
-                    "confirmation_required", perm_decision.reason
+                    "confirmation_required", perm_decision.reason,
+                    task.current_turn + 1
                 )
                 return ToolExecutionResponse(
                     success=False,
@@ -396,7 +400,8 @@ class ToolExecutionService:
             await self._record_invocation_failure(
                 task_id, user_id, tool.id, capability.id,
                 validated_input, request.idempotency_key,
-                "budget_exceeded", "Tool call budget exceeded"
+                "budget_exceeded", "Tool call budget exceeded",
+                task.current_turn + 1
             )
             return ToolExecutionResponse(
                 success=False,
@@ -424,7 +429,8 @@ class ToolExecutionService:
             validated_input, idempotency_key,
             perm_decision.decision, perm_decision.reason,
             perm_decision.decision == PermissionDecision.REQUIRES_CONFIRMATION,
-            request.confirmation_provided
+            request.confirmation_provided,
+            task.current_turn + 1
         )
 
         invocation_id = invocation.invocation_id
@@ -580,7 +586,8 @@ class ToolExecutionService:
         permission_decision: str,
         permission_reason: Optional[str],
         confirmation_required: bool,
-        confirmation_provided: bool
+        confirmation_provided: bool,
+        turn_number: int = 1
     ) -> ToolInvocation:
         """Create tool invocation record."""
         invocation = ToolInvocation(
@@ -597,6 +604,7 @@ class ToolExecutionService:
             confirmation_provided=confirmation_provided,
             status=ToolInvocationStatus.RUNNING,
             started_at=datetime.now(timezone.utc),
+            turn_number=turn_number,
         )
 
         self.session.add(invocation)
@@ -707,6 +715,7 @@ class ToolExecutionService:
         idempotency_key: Optional[str],
         error_code: str,
         error_message: str,
+        turn_number: int = 1,
         field_errors: Optional[List[Dict[str, Any]]] = None
     ) -> None:
         """Record failed invocation for audit."""
@@ -726,6 +735,7 @@ class ToolExecutionService:
             duration_ms=0,
             error_code=error_code,
             error_message=error_message,
+            turn_number=turn_number,
             metadata={"field_errors": field_errors} if field_errors else None,
         )
         self.session.add(invocation)

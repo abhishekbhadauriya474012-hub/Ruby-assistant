@@ -63,13 +63,13 @@ class Task(Base):
     description = Column(Text, nullable=True)
     status = Column(Enum(TaskStatus, native_enum=False), default=TaskStatus.PENDING, nullable=False, index=True)
     priority = Column(Enum(TaskPriority, native_enum=False), default=TaskPriority.NORMAL, nullable=False)
-    
+
     # Execution tracking
     started_at = Column(DateTime(timezone=True), nullable=True)
     completed_at = Column(DateTime(timezone=True), nullable=True)
     cancelled_at = Column(DateTime(timezone=True), nullable=True)
     cancelled_reason = Column(Text, nullable=True)
-    
+
     # Budget and limits
     timeout_seconds = Column(Integer, default=300, nullable=False)
     max_retries = Column(Integer, default=3, nullable=False)
@@ -79,15 +79,20 @@ class Task(Base):
     max_token_budget = Column(Integer, default=100000, nullable=False)
     tokens_used = Column(Integer, default=0, nullable=False)
     max_result_size_bytes = Column(Integer, default=1048576, nullable=False)
-    
+
+    # Turn tracking (Phase 4.2)
+    max_turns = Column(Integer, default=10, nullable=False)
+    current_turn = Column(Integer, default=0, nullable=False)
+    turn_count = Column(Integer, default=0, nullable=False)
+
     # Context and memory references
     context = Column(JSONB, nullable=True)
     result = Column(JSONB, nullable=True)
     error = Column(Text, nullable=True)
-    
+
     # Idempotency
     idempotency_key = Column(String(255), nullable=True, index=True)
-    
+
     # Timestamps
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
@@ -216,24 +221,24 @@ class Capability(Base):
     version = Column(String(50), nullable=False)
     description = Column(Text, nullable=True)
     status = Column(Enum(CapabilityStatus, native_enum=False), default=CapabilityStatus.ACTIVE, nullable=False, index=True)
-    
+
     # Permission requirements
     required_actions = Column(JSONB, nullable=True)  # List of PermissionAction values
     required_scopes = Column(JSONB, nullable=True)   # List of PermissionScope values
-    
+
     # Credentials/secrets metadata (not actual secrets)
     requires_credentials = Column(Boolean, default=False, nullable=False)
     credential_types = Column(JSONB, nullable=True)  # Metadata about required credentials
-    
+
     # Risk and health
     risk_level = Column(Enum(CapabilityRiskLevel, native_enum=False), default=CapabilityRiskLevel.LOW, nullable=False)
     health_status = Column(String(50), default="healthy", nullable=False)
     health_checked_at = Column(DateTime(timezone=True), nullable=True)
-    
+
     # Configuration
     config_schema = Column(JSONB, nullable=True)  # JSON schema for capability config
     default_config = Column(JSONB, nullable=True)
-    
+
     # Metadata
     tags = Column(JSONB, nullable=True)
     documentation_url = Column(String(500), nullable=True)
@@ -341,6 +346,7 @@ class ToolInvocation(Base):
     started_at = Column(DateTime(timezone=True), nullable=True)
     completed_at = Column(DateTime(timezone=True), nullable=True)
     duration_ms = Column(Integer, nullable=True)
+    turn_number = Column(Integer, default=1, nullable=False)
 
     # Error handling
     error_code = Column(String(100), nullable=True)

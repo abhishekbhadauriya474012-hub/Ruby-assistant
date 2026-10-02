@@ -52,6 +52,7 @@ class TaskService:
         max_tool_calls = task_data.max_tool_calls or self.settings.tasks.max_tool_calls_per_task
         max_token_budget = task_data.max_token_budget or self.settings.tasks.max_token_budget
         max_result_size_bytes = task_data.max_result_size_bytes or self.settings.tasks.max_result_size_bytes
+        max_turns = task_data.max_turns or self.settings.tasks.default_max_turns
         
         # Validate limits
         if timeout_seconds > self.settings.tasks.max_timeout_seconds:
@@ -70,6 +71,7 @@ class TaskService:
             max_tool_calls=max_tool_calls,
             max_token_budget=max_token_budget,
             max_result_size_bytes=max_result_size_bytes,
+            max_turns=max_turns,
             context=task_data.context or {},
             idempotency_key=idempotency_key or task_data.idempotency_key,
             status=TaskStatus.PENDING,
@@ -178,6 +180,8 @@ class TaskService:
             task.priority = task_data.priority
         if task_data.context is not None:
             task.context = task_data.context
+        if task_data.max_turns is not None:
+            task.max_turns = task_data.max_turns
         
         task.updated_at = datetime.now(timezone.utc)
         

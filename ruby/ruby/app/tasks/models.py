@@ -51,6 +51,7 @@ class TaskCreate(BaseModel):
     max_result_size_bytes: Optional[int] = Field(None, ge=1024, le=10485760)
     context: Optional[Dict[str, Any]] = None
     idempotency_key: Optional[str] = Field(None, max_length=255)
+    max_turns: Optional[int] = Field(None, ge=1, le=50)
 
 
 class TaskUpdate(BaseModel):
@@ -58,6 +59,7 @@ class TaskUpdate(BaseModel):
     description: Optional[str] = None
     priority: Optional[TaskPriority] = None
     context: Optional[Dict[str, Any]] = None
+    max_turns: Optional[int] = Field(None, ge=1, le=50)
 
 
 class TaskResponse(BaseModel):
@@ -87,6 +89,9 @@ class TaskResponse(BaseModel):
     idempotency_key: Optional[str]
     created_at: datetime
     updated_at: datetime
+    max_turns: int
+    current_turn: int
+    turn_count: int
 
 
 class TaskEventResponse(BaseModel):

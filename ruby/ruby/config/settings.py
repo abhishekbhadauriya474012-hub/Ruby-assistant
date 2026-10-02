@@ -73,6 +73,7 @@ class TaskSettings(BaseModel):
     max_token_budget: int = 100000
     max_result_size_bytes: int = 1048576
     cleanup_interval_seconds: int = 60
+    default_max_turns: int = 10
 
 
 class PermissionSettings(BaseModel):
