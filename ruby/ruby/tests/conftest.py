@@ -21,7 +21,7 @@ from ruby.app.devices.service import DeviceService
 from ruby.app.memory.service import MemoryService
 from ruby.app.events.service import EventService
 from ruby.app.notifications.service import NotificationService
-
+from ruby.app.tools.service import ToolService, ToolExecutionService
 
 # Test database URL (uses separate test database)
 TEST_DATABASE_URL = "postgresql+asyncpg://ruby:ruby_dev_password@localhost:5432/ruby"
@@ -129,6 +129,16 @@ def capability_service(db_session: AsyncSession) -> CapabilityService:
     """Get capability service instance."""
     return CapabilityService(db_session)
 
+@pytest_asyncio.fixture
+def tool_service(db_session: AsyncSession) -> ToolService:
+    """Get tool service instance."""
+    return ToolService(db_session)
+
+
+@pytest_asyncio.fixture
+def tool_execution_service(db_session: AsyncSession) -> ToolExecutionService:
+    """Get tool execution service instance."""
+    return ToolExecutionService(db_session)
 
 @pytest_asyncio.fixture
 def device_service(db_session: AsyncSession) -> DeviceService:

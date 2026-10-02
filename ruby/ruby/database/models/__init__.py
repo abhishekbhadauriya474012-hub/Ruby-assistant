@@ -61,8 +61,8 @@ class Task(Base):
     user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     title = Column(String(500), nullable=False)
     description = Column(Text, nullable=True)
-    status = Column(Enum(TaskStatus), default=TaskStatus.PENDING, nullable=False, index=True)
-    priority = Column(Enum(TaskPriority), default=TaskPriority.NORMAL, nullable=False)
+    status = Column(Enum(TaskStatus, native_enum=False), default=TaskStatus.PENDING, nullable=False, index=True)
+    priority = Column(Enum(TaskPriority, native_enum=False), default=TaskPriority.NORMAL, nullable=False)
     
     # Execution tracking
     started_at = Column(DateTime(timezone=True), nullable=True)
@@ -104,8 +104,8 @@ class TaskEvent(Base):
     task_id = Column(UUID(as_uuid=True), ForeignKey("tasks.id", ondelete="CASCADE"), nullable=False, index=True)
     event_type = Column(String(100), nullable=False, index=True)
     event_data = Column(JSONB, nullable=True)
-    previous_status = Column(Enum(TaskStatus), nullable=True)
-    new_status = Column(Enum(TaskStatus), nullable=True)
+    previous_status = Column(Enum(TaskStatus, native_enum=False), nullable=True)
+    new_status = Column(Enum(TaskStatus, native_enum=False), nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False, index=True)
 
     task = relationship("Task", back_populates="events")
@@ -138,10 +138,10 @@ class Permission(Base):
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     capability_id = Column(String(100), nullable=False, index=True)
-    action = Column(Enum(PermissionAction), nullable=False)
-    scope = Column(Enum(PermissionScope), default=PermissionScope.USER, nullable=False)
+    action = Column(Enum(PermissionAction, native_enum=False), nullable=False)
+    scope = Column(Enum(PermissionScope, native_enum=False), default=PermissionScope.USER, nullable=False)
     scope_id = Column(String(255), nullable=True)  # e.g., specific task_id, device_id
-    decision = Column(Enum(PermissionDecision), default=PermissionDecision.DENIED, nullable=False)
+    decision = Column(Enum(PermissionDecision, native_enum=False), default=PermissionDecision.DENIED, nullable=False)
     reason = Column(Text, nullable=True)
     granted_by = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     expires_at = Column(DateTime(timezone=True), nullable=True)
@@ -177,11 +177,11 @@ class Device(Base):
     user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     device_id = Column(String(255), unique=True, nullable=False, index=True)
     name = Column(String(255), nullable=False)
-    device_type = Column(Enum(DeviceType), nullable=False)
+    device_type = Column(Enum(DeviceType, native_enum=False), nullable=False)
     platform = Column(String(100), nullable=True)
     platform_version = Column(String(100), nullable=True)
     app_version = Column(String(50), nullable=True)
-    status = Column(Enum(DeviceStatus), default=DeviceStatus.OFFLINE, nullable=False, index=True)
+    status = Column(Enum(DeviceStatus, native_enum=False), default=DeviceStatus.OFFLINE, nullable=False, index=True)
     capabilities = Column(JSONB, nullable=True)  # List of capability IDs this device supports
     auth_token_hash = Column(String(255), nullable=True)  # Hashed auth token
     last_seen_at = Column(DateTime(timezone=True), nullable=True, index=True)
@@ -215,7 +215,7 @@ class Capability(Base):
     display_name = Column(String(255), nullable=False)
     version = Column(String(50), nullable=False)
     description = Column(Text, nullable=True)
-    status = Column(Enum(CapabilityStatus), default=CapabilityStatus.ACTIVE, nullable=False, index=True)
+    status = Column(Enum(CapabilityStatus, native_enum=False), default=CapabilityStatus.ACTIVE, nullable=False, index=True)
     
     # Permission requirements
     required_actions = Column(JSONB, nullable=True)  # List of PermissionAction values
@@ -226,7 +226,7 @@ class Capability(Base):
     credential_types = Column(JSONB, nullable=True)  # Metadata about required credentials
     
     # Risk and health
-    risk_level = Column(Enum(CapabilityRiskLevel), default=CapabilityRiskLevel.LOW, nullable=False)
+    risk_level = Column(Enum(CapabilityRiskLevel, native_enum=False), default=CapabilityRiskLevel.LOW, nullable=False)
     health_status = Column(String(50), default="healthy", nullable=False)
     health_checked_at = Column(DateTime(timezone=True), nullable=True)
     
@@ -239,6 +239,128 @@ class Capability(Base):
     documentation_url = Column(String(500), nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
+
+    # Relationships
+    tools = relationship("Tool", back_populates="capability", cascade="all, delete-orphan")
+
+
+class ToolStatus(str, enum.Enum):
+    ACTIVE = "active"
+    INACTIVE = "inactive"
+    DEPRECATED = "deprecated"
+    MAINTENANCE = "maintenance"
+
+
+class ToolRiskLevel(str, enum.Enum):
+    LOW = "low"
+    MEDIUM = "medium"
+    HIGH = "high"
+    CRITICAL = "critical"
+
+
+class ToolInvocationStatus(str, enum.Enum):
+    PENDING = "pending"
+    RUNNING = "running"
+    COMPLETED = "completed"
+    FAILED = "failed"
+    TIMEOUT = "timeout"
+    CANCELLED = "cancelled"
+
+
+class Tool(Base):
+    __tablename__ = "tools"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    name = Column(String(100), unique=True, nullable=False, index=True)
+    display_name = Column(String(255), nullable=False)
+    version = Column(String(50), nullable=False)
+    description = Column(Text, nullable=True)
+    capability_id = Column(UUID(as_uuid=True), ForeignKey("capabilities.id", ondelete="CASCADE"), nullable=False, index=True)
+    status = Column(Enum(ToolStatus, native_enum=False), default=ToolStatus.ACTIVE, nullable=False, index=True)
+    enabled = Column(Boolean, default=True, nullable=False)
+
+    # Schema definitions
+    input_schema = Column(JSONB, nullable=False)
+    output_schema = Column(JSONB, nullable=True)
+
+    # Risk and permissions
+    risk_level = Column(Enum(ToolRiskLevel, native_enum=False), default=ToolRiskLevel.LOW, nullable=False)
+    required_permissions = Column(JSONB, nullable=True)  # List of {action, scope}
+    requires_confirmation = Column(Boolean, default=False, nullable=False)
+    confirmation_message = Column(Text, nullable=True)
+
+    # Execution configuration
+    timeout_seconds = Column(Integer, default=30, nullable=False)
+    max_retries = Column(Integer, default=0, nullable=False)
+    retryable_errors = Column(JSONB, nullable=True)  # List of error codes
+
+    # Idempotency
+    idempotent = Column(Boolean, default=False, nullable=False)
+    idempotency_key_template = Column(String(255), nullable=True)
+
+    # Implementation reference
+    implementation = Column(String(255), nullable=False)  # e.g., "ruby.tools.system_info:get_system_info"
+    implementation_config = Column(JSONB, nullable=True)
+
+    # Metadata
+    tags = Column(JSONB, nullable=True)
+    documentation_url = Column(String(500), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
+
+    # Relationships
+    capability = relationship("Capability", back_populates="tools")
+    invocations = relationship("ToolInvocation", back_populates="tool", cascade="all, delete-orphan")
+
+
+class ToolInvocation(Base):
+    __tablename__ = "tool_invocations"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    task_id = Column(UUID(as_uuid=True), ForeignKey("tasks.id", ondelete="CASCADE"), nullable=False, index=True)
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    tool_id = Column(UUID(as_uuid=True), ForeignKey("tools.id", ondelete="CASCADE"), nullable=False, index=True)
+    capability_id = Column(UUID(as_uuid=True), ForeignKey("capabilities.id", ondelete="CASCADE"), nullable=False, index=True)
+
+    # Execution context
+    invocation_id = Column(String(255), unique=True, nullable=False, index=True)
+    idempotency_key = Column(String(255), nullable=True, index=True)
+
+    # Input/Output (validated)
+    input_args = Column(JSONB, nullable=False)
+    output_result = Column(JSONB, nullable=True)
+
+    # Permission decision
+    permission_decision = Column(String(50), nullable=False)
+    permission_reason = Column(Text, nullable=True)
+    confirmation_required = Column(Boolean, default=False, nullable=False)
+    confirmation_provided = Column(Boolean, default=False, nullable=False)
+
+    # Execution tracking
+    status = Column(Enum(ToolInvocationStatus, native_enum=False), default=ToolInvocationStatus.PENDING, nullable=False, index=True)
+    started_at = Column(DateTime(timezone=True), nullable=True)
+    completed_at = Column(DateTime(timezone=True), nullable=True)
+    duration_ms = Column(Integer, nullable=True)
+
+    # Error handling
+    error_code = Column(String(100), nullable=True)
+    error_message = Column(Text, nullable=True)
+    retry_count = Column(Integer, default=0, nullable=False)
+    last_retry_at = Column(DateTime(timezone=True), nullable=True)
+
+    # Budget tracking
+    tokens_used = Column(Integer, default=0, nullable=False)
+    budget_exceeded = Column(Boolean, default=False, nullable=False)
+
+    # Metadata
+    metadata = Column(JSONB, nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
+
+    # Relationships
+    tool = relationship("Tool", back_populates="invocations")
+    task = relationship("Task")
+    capability = relationship("Capability")
 
 
 class MemoryKind(str, enum.Enum):
@@ -264,8 +386,8 @@ class Memory(Base):
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     task_id = Column(UUID(as_uuid=True), ForeignKey("tasks.id", ondelete="SET NULL"), nullable=True, index=True)
-    kind = Column(Enum(MemoryKind), nullable=False, index=True)
-    source = Column(Enum(MemorySource), nullable=False)
+    kind = Column(Enum(MemoryKind, native_enum=False), nullable=False, index=True)
+    source = Column(Enum(MemorySource, native_enum=False), nullable=False)
     key = Column(String(255), nullable=True, index=True)  # Optional key for lookup
     value = Column(JSONB, nullable=False)  # The actual memory data
     confidence = Column(Integer, default=100, nullable=False)  # 0-100
@@ -304,7 +426,7 @@ class Event(Base):
     correlation_id = Column(String(255), nullable=True, index=True)  # For tracing related events
     payload = Column(JSONB, nullable=True)
     payload_reference = Column(String(500), nullable=True)  # Reference to external payload
-    status = Column(Enum(EventStatus), default=EventStatus.PENDING, nullable=False, index=True)
+    status = Column(Enum(EventStatus, native_enum=False), default=EventStatus.PENDING, nullable=False, index=True)
     error = Column(Text, nullable=True)
     retry_count = Column(Integer, default=0, nullable=False)
     processed_at = Column(DateTime(timezone=True), nullable=True)
@@ -349,11 +471,11 @@ class Notification(Base):
     task_id = Column(UUID(as_uuid=True), ForeignKey("tasks.id", ondelete="SET NULL"), nullable=True, index=True)
     event_id = Column(UUID(as_uuid=True), ForeignKey("events.id", ondelete="SET NULL"), nullable=True, index=True)
     type = Column(String(100), nullable=False, index=True)
-    priority = Column(Enum(NotificationPriority), default=NotificationPriority.NORMAL, nullable=False)
+    priority = Column(Enum(NotificationPriority, native_enum=False), default=NotificationPriority.NORMAL, nullable=False)
     title = Column(String(500), nullable=False)
     body = Column(Text, nullable=True)
-    channel = Column(Enum(NotificationChannel), default=NotificationChannel.IN_APP, nullable=False)
-    status = Column(Enum(NotificationStatus), default=NotificationStatus.PENDING, nullable=False, index=True)
+    channel = Column(Enum(NotificationChannel, native_enum=False), default=NotificationChannel.IN_APP, nullable=False)
+    status = Column(Enum(NotificationStatus, native_enum=False), default=NotificationStatus.PENDING, nullable=False, index=True)
     data = Column(JSONB, nullable=True)  # Additional data for the notification
     sent_at = Column(DateTime(timezone=True), nullable=True)
     delivered_at = Column(DateTime(timezone=True), nullable=True)
@@ -404,7 +526,7 @@ class AuditLog(Base):
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
     session_id = Column(String(255), nullable=True, index=True)
-    action = Column(Enum(AuditAction), nullable=False, index=True)
+    action = Column(Enum(AuditAction, native_enum=False), nullable=False, index=True)
     resource_type = Column(String(100), nullable=True)  # e.g., "task", "capability", "device"
     resource_id = Column(String(255), nullable=True, index=True)
     details = Column(JSONB, nullable=True)  # Structured details (NO secrets)
@@ -455,7 +577,7 @@ class UserPresence(Base):
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, unique=True, index=True)
-    status = Column(Enum(UserPresenceStatus), default=UserPresenceStatus.ONLINE, nullable=False)
+    status = Column(Enum(UserPresenceStatus, native_enum=False), default=UserPresenceStatus.ONLINE, nullable=False)
     status_message = Column(String(500), nullable=True)
     last_activity_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)

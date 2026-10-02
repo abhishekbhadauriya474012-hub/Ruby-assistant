@@ -397,3 +397,29 @@ class ExternalServiceError(RubyError):
     ):
         super().__init__(message, code, details, status_code)
         self.service = service
+
+
+class ToolError(RubyError):
+    """Raised when a tool operation fails."""
+    
+    def __init__(
+        self,
+        message: str,
+        task_id: Optional[str] = None,
+        code: str = "TOOL_ERROR",
+        details: Optional[Dict[str, Any]] = None,
+        status_code: int = 400
+    ):
+        super().__init__(message, code, details, status_code)
+        self.task_id = task_id
+
+
+class ToolNotFoundError(NotFoundError):
+    """Raised when a tool is not found."""
+    
+    def __init__(self, tool_id: str):
+        super().__init__(
+            message=f"Tool not found: {tool_id}",
+            resource_type="tool",
+            resource_id=tool_id
+        )

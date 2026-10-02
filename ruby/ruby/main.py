@@ -193,6 +193,7 @@ def create_app() -> FastAPI:
     from ruby.app.memory.router import router as memory_router
     from ruby.app.events.router import router as events_router
     from ruby.app.notifications.router import router as notifications_router
+    from ruby.app.tools.router import router as tools_router
     
     api_prefix = settings.api.prefix
     
@@ -204,6 +205,7 @@ def create_app() -> FastAPI:
     app.include_router(memory_router, prefix=api_prefix)
     app.include_router(events_router, prefix=api_prefix)
     app.include_router(notifications_router, prefix=api_prefix)
+    app.include_router(tools_router, prefix=api_prefix)
     
     return app
 
